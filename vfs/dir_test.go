@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unsafe"
@@ -147,6 +148,32 @@ func TestDirForgetAll(t *testing.T) {
 	assert.Equal(t, 0, len(root.items))
 	assert.Equal(t, 0, len(dir.items))
 	assert.True(t, root.read.IsZero())
+}
+
+func TestDirForgetAllZeroDirCacheTime(t *testing.T) {
+	opt := vfscommon.Opt
+	opt.DirCacheTime = fs.Duration(time.Hour)
+	_, vfs := newTestVFSOpt(t, &opt)
+
+	root, err := vfs.Root()
+	require.NoError(t, err)
+	dir, err := root.Mkdir("dir")
+	require.NoError(t, err)
+
+	require.True(t, dir.cleanupTimer.Stop())
+	var cleanups atomic.Int64
+	dir.cleanupTimer = time.AfterFunc(time.Hour, func() {
+		cleanups.Add(1)
+		dir.cacheCleanup()
+	})
+	defer dir.cleanupTimer.Stop()
+
+	dir.AddVirtual("pending-upload", 1, false)
+	vfs.Opt.DirCacheTime = 0
+
+	require.True(t, dir.ForgetAll())
+	time.Sleep(200 * time.Millisecond)
+	assert.Zero(t, cleanups.Load())
 }
 
 func TestDirForgetPath(t *testing.T) {

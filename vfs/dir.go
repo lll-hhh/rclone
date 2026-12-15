@@ -71,8 +71,16 @@ func newDir(vfs *VFS, f fs.Fs, parent *Dir, fsDir fs.Directory) *Dir {
 	// Set timer up like this to avoid race of d.cacheCleanup being called
 	// before d.cleanupTimer is assigned to
 	d.cleanupTimer = time.AfterFunc(time.Hour, d.cacheCleanup)
-	d.cleanupTimer.Reset(time.Duration(vfs.Opt.DirCacheTime * 2))
+	d.resetCleanupTimer()
 	return d
+}
+
+func (d *Dir) resetCleanupTimer() {
+	if d.vfs.Opt.DirCacheTime <= 0 {
+		d.cleanupTimer.Stop()
+		return
+	}
+	d.cleanupTimer.Reset(time.Duration(d.vfs.Opt.DirCacheTime * 2))
 }
 
 func (d *Dir) cacheCleanup() {
@@ -242,7 +250,7 @@ func (d *Dir) ForgetAll() (hasVirtual bool) {
 		d.items = make(map[string]Node)
 		d.cleanupTimer.Stop()
 	} else {
-		d.cleanupTimer.Reset(time.Duration(d.vfs.Opt.DirCacheTime * 2))
+		d.resetCleanupTimer()
 	}
 
 	return hasVirtual
@@ -577,7 +585,7 @@ func (d *Dir) _readDir() error {
 	}
 
 	d.read = time.Now()
-	d.cleanupTimer.Reset(time.Duration(d.vfs.Opt.DirCacheTime * 2))
+	d.resetCleanupTimer()
 
 	return nil
 }
@@ -769,7 +777,7 @@ func (d *Dir) _readDirFromEntries(entries fs.DirEntries, dirTree dirtree.DirTree
 					dir.read = time.Time{}
 				} else {
 					dir.read = when
-					dir.cleanupTimer.Reset(time.Duration(d.vfs.Opt.DirCacheTime * 2))
+					dir.resetCleanupTimer()
 				}
 			}
 			dir.mu.Unlock()
@@ -807,7 +815,7 @@ func (d *Dir) readDirTree() error {
 	}
 	fs.Debugf(d.path, "Reading directory tree done in %s", time.Since(when))
 	d.read = when
-	d.cleanupTimer.Reset(time.Duration(d.vfs.Opt.DirCacheTime * 2))
+	d.resetCleanupTimer()
 	return nil
 }
 
